@@ -1,0 +1,689 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global Safety Net — Default Deny
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // =========================================================================
+    // Global Primitives & Role Helpers
+    // =========================================================================
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    function isBootstrappedAdmin() {
+      return isVerifiedUser() && request.auth.token.email == 'naveen.m.appsec@gmail.com';
+    }
+
+    function isAdmin() {
+      return isBootstrappedAdmin() || (
+        isVerifiedUser() && exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isCommittee() {
+      return isAdmin() || (
+        isVerifiedUser() && exists(/databases/$(database)/documents/committeeMembers/$(request.auth.uid))
+      );
+    }
+
+    function isValidBatch(batch) {
+      return batch is string && batch.size() >= 4 && batch.size() <= 20 && batch.matches('^[0-9]{4}-[0-9]{4}$');
+    }
+
+    // =========================================================================
+    // Validation Blueprints (Anti-Update-Gap)
+    // =========================================================================
+
+    function isValidContribution(data) {
+      return data.keys().hasAll([
+        'batch',
+        'alumnusName',
+        'maskedPhone',
+        'contributionType',
+        'amount',
+        'paymentMode',
+        'txnRef',
+        'dateLabel',
+        'status',
+        'visibility',
+        'createdByUid',
+        'createdByName',
+        'createdAt',
+        'updatedAt'
+      ])
+      && data.keys().hasOnly([
+        'batch',
+        'alumnusName',
+        'maskedPhone',
+        'contributionType',
+        'amount',
+        'paymentMode',
+        'txnRef',
+        'paymentProofUrl',
+        'isAnonymous',
+        'dateLabel',
+        'status',
+        'visibility',
+        'createdByUid',
+        'createdByName',
+        'createdAt',
+        'updatedAt'
+      ])
+      && isValidBatch(data.batch)
+      && data.alumnusName is string && data.alumnusName.size() >= 2 && data.alumnusName.size() <= 100
+      && data.maskedPhone is string && data.maskedPhone.size() >= 4 && data.maskedPhone.size() <= 20
+      && data.contributionType in ['membership', 'donation']
+      && data.amount is number && data.amount >= 1 && data.amount <= 10000000
+      && data.paymentMode in ['UPI', 'Cash', 'Bank Transfer']
+      && data.txnRef is string && data.txnRef.size() <= 64
+      && (!('paymentProofUrl' in data) || (data.paymentProofUrl is string && data.paymentProofUrl.size() <= 600))
+      && (!('isAnonymous' in data) || data.isAnonymous is bool)
+      && data.dateLabel is string && data.dateLabel.size() >= 4 && data.dateLabel.size() <= 32
+      && data.status in ['verified', 'pending_deletion']
+      && data.visibility == 'public'
+      && isValidId(data.createdByUid)
+      && data.createdByName is string && data.createdByName.size() >= 1 && data.createdByName.size() <= 80
+      && data.createdAt is timestamp
+      && data.updatedAt is timestamp;
+    }
+
+    function isValidExpense(data) {
+      return data.keys().hasAll([
+        'title',
+        'category',
+        'categoryLabel',
+        'vendor',
+        'amount',
+        'dateLabel',
+        'paidBy',
+        'invoiceNumber',
+        'status',
+        'visibility',
+        'createdByUid',
+        'createdAt',
+        'updatedAt'
+      ])
+      && data.keys().hasOnly([
+        'title',
+        'category',
+        'categoryLabel',
+        'vendor',
+        'amount',
+        'dateLabel',
+        'paidBy',
+        'invoiceNumber',
+        'receiptUrl',
+        'status',
+        'visibility',
+        'createdByUid',
+        'createdAt',
+        'updatedAt'
+      ])
+      && data.title is string && data.title.size() >= 2 && data.title.size() <= 140
+      && data.category in ['stage', 'catering', 'mementos', 'hospitality', 'logistics', 'misc']
+      && data.categoryLabel is string && data.categoryLabel.size() >= 2 && data.categoryLabel.size() <= 60
+      && data.vendor is string && data.vendor.size() >= 2 && data.vendor.size() <= 120
+      && data.amount is number && data.amount >= 1 && data.amount <= 10000000
+      && data.dateLabel is string && data.dateLabel.size() >= 4 && data.dateLabel.size() <= 32
+      && data.paidBy is string && data.paidBy.size() >= 2 && data.paidBy.size() <= 100
+      && data.invoiceNumber is string && data.invoiceNumber.size() >= 2 && data.invoiceNumber.size() <= 48
+      && (!('receiptUrl' in data) || (data.receiptUrl is string && data.receiptUrl.size() <= 600))
+      && data.status in ['active', 'pending_deletion']
+      && data.visibility == 'public'
+      && isValidId(data.createdByUid)
+      && data.createdAt is timestamp
+      && data.updatedAt is timestamp;
+    }
+
+    function isValidDeleteRequest(data) {
+      return data.keys().hasAll([
+        'entryType',
+        'targetEntryId',
+        'entrySummary',
+        'counterpartyLabel',
+        'counterpartyName',
+        'reason',
+        'requesterUid',
+        'requesterName',
+        'status',
+        'createdAt',
+        'updatedAt'
+      ])
+      && data.keys().hasOnly([
+        'entryType',
+        'targetEntryId',
+        'entrySummary',
+        'counterpartyLabel',
+        'counterpartyName',
+        'reason',
+        'requesterUid',
+        'requesterName',
+        'status',
+        'createdAt',
+        'updatedAt'
+      ])
+      && data.entryType in ['contribution', 'expense']
+      && isValidId(data.targetEntryId)
+      && data.entrySummary is string && data.entrySummary.size() >= 2 && data.entrySummary.size() <= 160
+      && data.counterpartyLabel is string && data.counterpartyLabel.size() >= 2 && data.counterpartyLabel.size() <= 40
+      && data.counterpartyName is string && data.counterpartyName.size() >= 2 && data.counterpartyName.size() <= 140
+      && data.reason is string && data.reason.size() >= 3 && data.reason.size() <= 300
+      && isValidId(data.requesterUid)
+      && data.requesterName is string && data.requesterName.size() >= 2 && data.requesterName.size() <= 100
+      && data.status in ['pending', 'approved', 'rejected']
+      && data.createdAt is timestamp
+      && data.updatedAt is timestamp;
+    }
+
+    function isValidSignupRequest(data) {
+      return data.keys().hasAll([
+        'requesterUid',
+        'fullName',
+        'batch',
+        'phone',
+        'otpChannel',
+        'otpVerified',
+        'status',
+        'createdAt',
+        'updatedAt'
+      ])
+      && data.keys().hasOnly([
+        'requesterUid',
+        'fullName',
+        'batch',
+        'phone',
+        'email',
+        'otpChannel',
+        'otpVerified',
+        'status',
+        'createdAt',
+        'updatedAt'
+      ])
+      && isValidId(data.requesterUid)
+      && data.fullName is string && data.fullName.size() >= 2 && data.fullName.size() <= 100
+      && isValidBatch(data.batch)
+      && data.phone is string && data.phone.size() >= 7 && data.phone.size() <= 24
+      && (!('email' in data) || (data.email is string && data.email.size() <= 140))
+      && data.otpChannel in ['admin_approval', 'email_otp', 'whatsapp', 'sms']
+      && data.otpVerified is bool
+      && data.status in ['pending', 'approved', 'declined']
+      && data.createdAt is timestamp
+      && data.updatedAt is timestamp;
+    }
+
+    function isValidCommitteeMember(data) {
+      return data.keys().hasAll(['uid', 'fullName', 'batch', 'approvedByUid', 'createdAt'])
+      && data.keys().hasOnly(['uid', 'fullName', 'batch', 'approvedByUid', 'createdAt'])
+      && isValidId(data.uid)
+      && data.fullName is string && data.fullName.size() >= 2 && data.fullName.size() <= 100
+      && isValidBatch(data.batch)
+      && isValidId(data.approvedByUid)
+      && data.createdAt is timestamp;
+    }
+
+    function isValidAdminUser(data) {
+      return data.keys().hasAll(['uid', 'displayName', 'createdAt'])
+      && data.keys().hasOnly(['uid', 'displayName', 'createdAt'])
+      && isValidId(data.uid)
+      && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100
+      && data.createdAt is timestamp;
+    }
+
+    function isValidAppBranding(data) {
+      return data.keys().hasAll(['appName', 'schoolLocation', 'logoUrl', 'visibility', 'updatedByUid', 'updatedAt'])
+      && data.keys().hasOnly([
+        'appName',
+        'schoolLocation',
+        'logoUrl',
+        'targetGoalAmount',
+        'eventDate',
+        'helplineContact',
+        'upiId',
+        'upiPayeeName',
+        'bankDetails',
+        'visibility',
+        'updatedByUid',
+        'updatedAt'
+      ])
+      && data.appName is string && data.appName.size() >= 2 && data.appName.size() <= 100
+      && data.schoolLocation is string && data.schoolLocation.size() <= 140
+      && data.logoUrl is string && data.logoUrl.size() <= 350000
+      && (!('targetGoalAmount' in data) || (data.targetGoalAmount is number && data.targetGoalAmount >= 1000 && data.targetGoalAmount <= 1000000000))
+      && (!('eventDate' in data) || (data.eventDate is string && data.eventDate.size() <= 20))
+      && (!('helplineContact' in data) || (data.helplineContact is string && data.helplineContact.size() <= 80))
+      && (!('upiId' in data) || (data.upiId is string && data.upiId.size() <= 100))
+      && (!('upiPayeeName' in data) || (data.upiPayeeName is string && data.upiPayeeName.size() <= 100))
+      && (!('bankDetails' in data) || (data.bankDetails is string && data.bankDetails.size() <= 240))
+      && data.visibility == 'public'
+      && isValidId(data.updatedByUid)
+      && data.updatedAt is timestamp;
+    }
+
+    function isValidAuditLog(data) {
+      return data.keys().hasAll([
+        'action',
+        'entityType',
+        'entityId',
+        'summary',
+        'details',
+        'actorUid',
+        'actorName',
+        'actorRole',
+        'timestampLabel',
+        'createdAt'
+      ])
+      && data.keys().hasOnly([
+        'action',
+        'entityType',
+        'entityId',
+        'summary',
+        'details',
+        'actorUid',
+        'actorName',
+        'actorRole',
+        'timestampLabel',
+        'createdAt'
+      ])
+      && data.action in [
+        'CREATE',
+        'UPDATE',
+        'DELETE',
+        'REQUEST_DELETE',
+        'APPROVE_DELETE',
+        'REJECT_DELETE',
+        'APPROVE_SIGNUP',
+        'DECLINE_SIGNUP',
+        'UPDATE_BRANDING',
+        'BULK_IMPORT'
+      ]
+      && data.entityType in ['contribution', 'expense', 'signup', 'branding', 'coordinator', 'work_update']
+      && isValidId(data.entityId)
+      && data.summary is string && data.summary.size() >= 2 && data.summary.size() <= 180
+      && data.details is string && data.details.size() <= 320
+      && isValidId(data.actorUid)
+      && data.actorName is string && data.actorName.size() >= 1 && data.actorName.size() <= 100
+      && data.actorRole in ['admin', 'committee']
+      && data.timestampLabel is string && data.timestampLabel.size() >= 4 && data.timestampLabel.size() <= 40
+      && data.createdAt is timestamp;
+    }
+
+    function isValidBatchCoordinator(data) {
+      return data.keys().hasAll([
+        'batch',
+        'coordinatorName',
+        'roleLabel',
+        'phone',
+        'visibility',
+        'createdByUid',
+        'createdAt',
+        'updatedAt'
+      ])
+      && data.keys().hasOnly([
+        'batch',
+        'coordinatorName',
+        'roleLabel',
+        'phone',
+        'visibility',
+        'createdByUid',
+        'createdAt',
+        'updatedAt'
+      ])
+      && isValidBatch(data.batch)
+      && data.coordinatorName is string && data.coordinatorName.size() >= 2 && data.coordinatorName.size() <= 100
+      && data.roleLabel is string && data.roleLabel.size() >= 2 && data.roleLabel.size() <= 60
+      && data.phone is string && data.phone.size() >= 7 && data.phone.size() <= 24
+      && data.visibility == 'public'
+      && isValidId(data.createdByUid)
+      && data.createdAt is timestamp
+      && data.updatedAt is timestamp;
+    }
+
+    function isValidWorkUpdate(data) {
+      return data.keys().hasAll([
+        'title',
+        'context',
+        'completedDate',
+        'dateLabel',
+        'category',
+        'categoryLabel',
+        'imageUrls',
+        'postedByUid',
+        'postedByName',
+        'visibility',
+        'createdAt',
+        'updatedAt'
+      ])
+      && data.keys().hasOnly([
+        'title',
+        'context',
+        'completedDate',
+        'dateLabel',
+        'category',
+        'categoryLabel',
+        'imageUrls',
+        'postedByUid',
+        'postedByName',
+        'visibility',
+        'createdAt',
+        'updatedAt'
+      ])
+      && data.title is string && data.title.size() >= 2 && data.title.size() <= 140
+      && data.context is string && data.context.size() >= 3 && data.context.size() <= 1000
+      && data.completedDate is string && data.completedDate.size() >= 4 && data.completedDate.size() <= 20
+      && data.dateLabel is string && data.dateLabel.size() >= 4 && data.dateLabel.size() <= 32
+      && data.category in ['campus', 'stage', 'printing', 'catering', 'logistics', 'general']
+      && data.categoryLabel is string && data.categoryLabel.size() >= 2 && data.categoryLabel.size() <= 60
+      && data.imageUrls is list && data.imageUrls.size() >= 1 && data.imageUrls.size() <= 4
+      && isValidId(data.postedByUid)
+      && data.postedByName is string && data.postedByName.size() >= 1 && data.postedByName.size() <= 100
+      && data.visibility == 'public'
+      && data.createdAt is timestamp
+      && data.updatedAt is timestamp;
+    }
+
+    // =========================================================================
+    // Collections
+    // =========================================================================
+
+    match /contributions/{contributionId} {
+      allow get: if isValidId(contributionId) && (existing().visibility == 'public' || isAdmin());
+      allow list: if existing().visibility == 'public' || isAdmin();
+
+      allow create: if isVerifiedUser()
+        && isValidId(contributionId)
+        && isValidContribution(incoming())
+        && incoming().createdByUid == request.auth.uid
+        && incoming().status == 'verified'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && isCommittee();
+
+      allow update: if isVerifiedUser()
+        && isValidId(contributionId)
+        && isValidContribution(incoming())
+        && incoming().createdByUid == existing().createdByUid
+        && incoming().createdByName == existing().createdByName
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (
+            isCommittee() && existing().status == 'verified' && (
+              (
+                incoming().status == 'verified' &&
+                incoming().diff(existing()).affectedKeys().hasOnly([
+                  'batch', 'alumnusName', 'maskedPhone', 'contributionType', 'amount', 'paymentMode', 'txnRef', 'paymentProofUrl', 'isAnonymous', 'dateLabel', 'updatedAt'
+                ])
+              ) ||
+              (
+                incoming().status == 'pending_deletion' &&
+                incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+              )
+            )
+          )
+        );
+
+      allow delete: if isValidId(contributionId) && isAdmin();
+    }
+
+    match /expenses/{expenseId} {
+      allow get: if isValidId(expenseId) && (existing().visibility == 'public' || isAdmin());
+      allow list: if existing().visibility == 'public' || isAdmin();
+
+      allow create: if isVerifiedUser()
+        && isValidId(expenseId)
+        && isValidExpense(incoming())
+        && incoming().createdByUid == request.auth.uid
+        && incoming().status == 'active'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && isCommittee();
+
+      allow update: if isVerifiedUser()
+        && isValidId(expenseId)
+        && isValidExpense(incoming())
+        && incoming().createdByUid == existing().createdByUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (
+            isCommittee() && existing().status == 'active' && (
+              (
+                incoming().status == 'active' &&
+                incoming().diff(existing()).affectedKeys().hasOnly([
+                  'title', 'category', 'categoryLabel', 'vendor', 'amount', 'dateLabel', 'paidBy', 'invoiceNumber', 'updatedAt'
+                ])
+              ) ||
+              (
+                incoming().status == 'pending_deletion' &&
+                incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+              )
+            )
+          )
+        );
+
+      allow delete: if isValidId(expenseId) && isAdmin();
+    }
+
+    match /deleteRequests/{requestId} {
+      allow get: if isValidId(requestId) && isVerifiedUser() && (
+        isAdmin() || (existing().requesterUid == request.auth.uid && isCommittee())
+      );
+
+      allow list: if isVerifiedUser() && (
+        isAdmin() || (existing().requesterUid == request.auth.uid && isCommittee())
+      );
+
+      allow create: if isVerifiedUser()
+        && isValidId(requestId)
+        && isValidDeleteRequest(incoming())
+        && incoming().requesterUid == request.auth.uid
+        && incoming().status == 'pending'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && isCommittee()
+        && (
+          (incoming().entryType == 'contribution' && existsAfter(/databases/$(database)/documents/contributions/$(incoming().targetEntryId))) ||
+          (incoming().entryType == 'expense' && existsAfter(/databases/$(database)/documents/expenses/$(incoming().targetEntryId)))
+        );
+
+      allow update: if isVerifiedUser()
+        && isValidId(requestId)
+        && isValidDeleteRequest(incoming())
+        && incoming().requesterUid == existing().requesterUid
+        && incoming().targetEntryId == existing().targetEntryId
+        && incoming().entryType == existing().entryType
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && isAdmin()
+        && existing().status == 'pending'
+        && incoming().status in ['approved', 'rejected']
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']);
+
+      allow delete: if isValidId(requestId) && isAdmin();
+    }
+
+    match /signupRequests/{requestId} {
+      allow get: if isValidId(requestId) && isVerifiedUser() && (
+        isAdmin() || isOwner(existing().requesterUid)
+      );
+
+      allow list: if isVerifiedUser() && (
+        isAdmin() || existing().requesterUid == request.auth.uid
+      );
+
+      allow create: if isVerifiedUser()
+        && isValidId(requestId)
+        && isValidSignupRequest(incoming())
+        && incoming().requesterUid == request.auth.uid
+        && incoming().status == 'pending'
+        && (incoming().otpChannel == 'admin_approval' || incoming().otpVerified == true)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedUser()
+        && isValidId(requestId)
+        && isValidSignupRequest(incoming())
+        && incoming().requesterUid == existing().requesterUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && isAdmin()
+        && existing().status == 'pending'
+        && incoming().status in ['approved', 'declined']
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']);
+
+      allow delete: if isValidId(requestId) && isAdmin();
+    }
+
+    match /committeeMembers/{memberId} {
+      allow get: if isValidId(memberId) && isVerifiedUser() && (isOwner(memberId) || isAdmin());
+      allow list: if isVerifiedUser() && isAdmin();
+
+      allow create: if isVerifiedUser()
+        && isValidId(memberId)
+        && isValidCommitteeMember(incoming())
+        && incoming().uid == memberId
+        && incoming().approvedByUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && isAdmin();
+
+      allow update: if isVerifiedUser()
+        && isValidId(memberId)
+        && isValidCommitteeMember(incoming())
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && isAdmin();
+
+      allow delete: if isValidId(memberId) && isAdmin();
+    }
+
+    match /admins/{adminId} {
+      allow get: if isValidId(adminId) && isVerifiedUser() && (isOwner(adminId) || isAdmin());
+      allow list: if isVerifiedUser() && isAdmin();
+
+      allow create: if isVerifiedUser()
+        && isValidId(adminId)
+        && isValidAdminUser(incoming())
+        && incoming().uid == adminId
+        && incoming().createdAt == request.time
+        && isAdmin();
+
+      allow update: if isVerifiedUser()
+        && isValidId(adminId)
+        && isValidAdminUser(incoming())
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && isAdmin();
+
+      allow delete: if isValidId(adminId) && isAdmin();
+    }
+
+    match /appSettings/{settingId} {
+      allow get: if settingId == 'branding' && (existing().visibility == 'public' || isAdmin());
+      allow list: if existing().visibility == 'public' || isAdmin();
+
+      allow create: if isVerifiedUser()
+        && settingId == 'branding'
+        && isValidAppBranding(incoming())
+        && incoming().updatedByUid == request.auth.uid
+        && incoming().updatedAt == request.time
+        && isAdmin();
+
+      allow update: if isVerifiedUser()
+        && settingId == 'branding'
+        && isValidAppBranding(incoming())
+        && incoming().updatedByUid == request.auth.uid
+        && incoming().updatedAt == request.time
+        && isAdmin();
+
+      allow delete: if settingId == 'branding' && isAdmin();
+    }
+
+    match /auditLogs/{logId} {
+      allow get: if isValidId(logId) && isAdmin();
+      allow list: if isAdmin();
+
+      allow create: if isVerifiedUser()
+        && isValidId(logId)
+        && isValidAuditLog(incoming())
+        && incoming().actorUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && isCommittee();
+
+      allow update, delete: if false;
+    }
+
+    match /batchCoordinators/{coordId} {
+      allow get: if isValidId(coordId) && (existing().visibility == 'public' || isAdmin());
+      allow list: if existing().visibility == 'public' || isAdmin();
+
+      allow create: if isVerifiedUser()
+        && isValidId(coordId)
+        && isValidBatchCoordinator(incoming())
+        && incoming().createdByUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && isCommittee();
+
+      allow update: if isVerifiedUser()
+        && isValidId(coordId)
+        && isValidBatchCoordinator(incoming())
+        && incoming().createdByUid == existing().createdByUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && isCommittee();
+
+      allow delete: if isValidId(coordId) && isAdmin();
+    }
+
+    match /workUpdates/{updateId} {
+      allow get: if isValidId(updateId) && (existing().visibility == 'public' || isAdmin());
+      allow list: if existing().visibility == 'public' || isAdmin();
+
+      allow create: if isVerifiedUser()
+        && isValidId(updateId)
+        && isValidWorkUpdate(incoming())
+        && incoming().postedByUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && isCommittee();
+
+      allow update: if isVerifiedUser()
+        && isValidId(updateId)
+        && isValidWorkUpdate(incoming())
+        && incoming().postedByUid == existing().postedByUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && isCommittee();
+
+      allow delete: if isValidId(updateId) && isAdmin();
+    }
+  }
+}

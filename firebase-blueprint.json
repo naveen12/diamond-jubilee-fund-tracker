@@ -1,0 +1,495 @@
+{
+  "entities": {
+    "Contribution": {
+      "title": "Contribution",
+      "description": "An alumni membership or Diamond Jubilee event donation entry in the public fund ledger.",
+      "type": "object",
+      "properties": {
+        "batch": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 20,
+          "pattern": "^[0-9]{4}-[0-9]{4}$",
+          "description": "10th Standard graduation batch year range (e.g. 2002-2003)."
+        },
+        "alumnusName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 100,
+          "description": "Full name of the contributing alumnus."
+        },
+        "maskedPhone": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 20,
+          "description": "Privacy-masked contact number for public verification (e.g. 98XXXX1234)."
+        },
+        "contributionType": {
+          "type": "string",
+          "enum": ["membership", "donation"],
+          "description": "Whether this is a fixed ₹1,000 membership or a custom event donation."
+        },
+        "amount": {
+          "type": "number",
+          "description": "Contribution amount in INR."
+        },
+        "paymentMode": {
+          "type": "string",
+          "enum": ["UPI", "Cash", "Bank Transfer"],
+          "description": "Mode of payment."
+        },
+        "txnRef": {
+          "type": "string",
+          "maxLength": 64,
+          "description": "Optional transaction or receipt reference ID."
+        },
+        "isAnonymous": {
+          "type": "boolean",
+          "description": "Optional flag to hide donor name on public views while retaining full name for Committee/Admin."
+        },
+        "dateLabel": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 32,
+          "description": "Display date of payment (e.g. 04 Dec 2026)."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["verified", "pending_deletion"],
+          "description": "Ledger status of the contribution."
+        },
+        "visibility": {
+          "type": "string",
+          "enum": ["public"],
+          "description": "Explicit visibility flag for transparent public reads."
+        },
+        "createdByUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "UID of the committee member or admin who logged this contribution."
+        },
+        "createdByName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "Display name of the committee member who logged this entry."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of creation."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of last update."
+        }
+      },
+      "required": [
+        "batch",
+        "alumnusName",
+        "maskedPhone",
+        "contributionType",
+        "amount",
+        "paymentMode",
+        "txnRef",
+        "dateLabel",
+        "status",
+        "visibility",
+        "createdByUid",
+        "createdByName",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Expense": {
+      "title": "Expense",
+      "description": "A transparent Diamond Jubilee event expense bill logged by committee members.",
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 140,
+          "description": "Title of the expense item."
+        },
+        "category": {
+          "type": "string",
+          "enum": ["stage", "catering", "mementos", "hospitality", "logistics"],
+          "description": "Expense category identifier."
+        },
+        "categoryLabel": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 60,
+          "description": "Human-readable expense category name."
+        },
+        "vendor": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 120,
+          "description": "Vendor or payee name."
+        },
+        "amount": {
+          "type": "number",
+          "description": "Bill amount in INR."
+        },
+        "dateLabel": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 32,
+          "description": "Display date of expense bill."
+        },
+        "paidBy": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 100,
+          "description": "Committee member who paid the bill."
+        },
+        "invoiceNumber": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 48,
+          "description": "Invoice or receipt reference number."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["active", "pending_deletion"],
+          "description": "Current status of the expense entry."
+        },
+        "visibility": {
+          "type": "string",
+          "enum": ["public"],
+          "description": "Explicit visibility flag for transparent public reads."
+        },
+        "createdByUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "UID of the committee member or admin who logged the bill."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of creation."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of last update."
+        }
+      },
+      "required": [
+        "title",
+        "category",
+        "categoryLabel",
+        "vendor",
+        "amount",
+        "dateLabel",
+        "paidBy",
+        "invoiceNumber",
+        "status",
+        "visibility",
+        "createdByUid",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "DeleteRequest": {
+      "title": "DeleteRequest",
+      "description": "A committee member's request for Admin approval to delete a contribution or expense record.",
+      "type": "object",
+      "properties": {
+        "entryType": {
+          "type": "string",
+          "enum": ["contribution", "expense"],
+          "description": "Type of ledger entry targeted for deletion."
+        },
+        "targetEntryId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Document ID of the target ledger entry."
+        },
+        "entrySummary": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 160,
+          "description": "Summary headline (e.g. Contribution: ₹1,000 Membership)."
+        },
+        "counterpartyLabel": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 40,
+          "description": "Label such as Donor or Vendor."
+        },
+        "counterpartyName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 140,
+          "description": "Donor name + batch or Vendor name."
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 300,
+          "description": "Committee member's explanation for requesting deletion."
+        },
+        "requesterUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "UID of the committee member requesting deletion."
+        },
+        "requesterName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 100,
+          "description": "Display name of the requesting committee member."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["pending", "approved", "rejected"],
+          "description": "Approval workflow status."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of request creation."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of last status update."
+        }
+      },
+      "required": [
+        "entryType",
+        "targetEntryId",
+        "entrySummary",
+        "counterpartyLabel",
+        "counterpartyName",
+        "reason",
+        "requesterUid",
+        "requesterName",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "SignupRequest": {
+      "title": "SignupRequest",
+      "description": "A committee access registration request with OTP verification awaiting Admin approval.",
+      "type": "object",
+      "properties": {
+        "requesterUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Authenticated user UID requesting committee access."
+        },
+        "fullName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 100,
+          "description": "Full name of the alumnus."
+        },
+        "batch": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 20,
+          "pattern": "^[0-9]{4}-[0-9]{4}$",
+          "description": "10th Standard batch year range."
+        },
+        "phone": {
+          "type": "string",
+          "minLength": 7,
+          "maxLength": 24,
+          "description": "Private mobile number with +91 prefix (PII isolated to owner & admin)."
+        },
+        "otpChannel": {
+          "type": "string",
+          "enum": ["whatsapp", "sms"],
+          "description": "Channel selected for OTP verification."
+        },
+        "otpVerified": {
+          "type": "boolean",
+          "description": "Whether 6-digit OTP verification was completed."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["pending", "approved", "declined"],
+          "description": "Admin approval status."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of request creation."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of last update."
+        }
+      },
+      "required": [
+        "requesterUid",
+        "fullName",
+        "batch",
+        "phone",
+        "otpChannel",
+        "otpVerified",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "CommitteeMember": {
+      "title": "CommitteeMember",
+      "description": "Trusted RBAC record granting committee add/edit privileges.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "User UID of the approved committee member."
+        },
+        "fullName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 100,
+          "description": "Full name of the committee member."
+        },
+        "batch": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 20,
+          "pattern": "^[0-9]{4}-[0-9]{4}$",
+          "description": "10th Standard batch."
+        },
+        "approvedByUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "UID of the admin who granted committee access."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of approval."
+        }
+      },
+      "required": ["uid", "fullName", "batch", "approvedByUid", "createdAt"]
+    },
+    "AdminUser": {
+      "title": "AdminUser",
+      "description": "Trusted RBAC record granting full Admin/Treasurer privileges.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "User UID of the admin."
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100,
+          "description": "Display name of the admin."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of grant."
+        }
+      },
+      "required": ["uid", "displayName", "createdAt"]
+    },
+    "BatchCoordinator": {
+      "title": "BatchCoordinator",
+      "description": "Publicly searchable 10th-standard batch captain contact card.",
+      "type": "object",
+      "properties": {
+        "batch": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 20,
+          "pattern": "^[0-9]{4}-[0-9]{4}$"
+        },
+        "coordinatorName": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "roleLabel": { "type": "string", "minLength": 2, "maxLength": 60 },
+        "phone": { "type": "string", "minLength": 7, "maxLength": 24 },
+        "visibility": { "type": "string", "enum": ["public"] },
+        "createdByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["batch", "coordinatorName", "roleLabel", "phone", "visibility", "createdByUid", "createdAt", "updatedAt"]
+    },
+    "WorkUpdate": {
+      "title": "WorkUpdate",
+      "description": "Completed work photo update with context and completion date visible in public view mode.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "minLength": 2, "maxLength": 140 },
+        "context": { "type": "string", "minLength": 3, "maxLength": 1000 },
+        "completedDate": { "type": "string", "minLength": 4, "maxLength": 20 },
+        "dateLabel": { "type": "string", "minLength": 4, "maxLength": 32 },
+        "category": { "type": "string", "enum": ["campus", "stage", "printing", "catering", "logistics", "general"] },
+        "categoryLabel": { "type": "string", "minLength": 2, "maxLength": 60 },
+        "imageUrls": { "type": "array", "items": { "type": "string" } },
+        "postedByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "postedByName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "visibility": { "type": "string", "enum": ["public"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "context", "completedDate", "dateLabel", "category", "categoryLabel", "imageUrls", "postedByUid", "postedByName", "visibility", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/contributions/{contributionId}": {
+      "schema": { "$ref": "#/entities/Contribution" },
+      "description": "Publicly transparent alumni membership and event donation ledger entries."
+    },
+    "/expenses/{expenseId}": {
+      "schema": { "$ref": "#/entities/Expense" },
+      "description": "Publicly transparent Diamond Jubilee event expense bills."
+    },
+    "/deleteRequests/{requestId}": {
+      "schema": { "$ref": "#/entities/DeleteRequest" },
+      "description": "Pending and resolved deletion requests submitted by committee members for admin approval."
+    },
+    "/signupRequests/{requestId}": {
+      "schema": { "$ref": "#/entities/SignupRequest" },
+      "description": "Private committee registration and verification requests awaiting admin approval."
+    },
+    "/committeeMembers/{memberId}": {
+      "schema": { "$ref": "#/entities/CommitteeMember" },
+      "description": "Trusted committee role directory managed exclusively by admins."
+    },
+    "/admins/{adminId}": {
+      "schema": { "$ref": "#/entities/AdminUser" },
+      "description": "Trusted admin role directory managed exclusively by admins."
+    },
+    "/batchCoordinators/{coordId}": {
+      "schema": { "$ref": "#/entities/BatchCoordinator" },
+      "description": "Publicly searchable directory of 10th-standard batch captains."
+    },
+    "/workUpdates/{updateId}": {
+      "schema": { "$ref": "#/entities/WorkUpdate" },
+      "description": "Completed work photo updates with context and dates displayed in View Mode."
+    }
+  }
+}

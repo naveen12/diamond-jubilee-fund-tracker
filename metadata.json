@@ -1,0 +1,6 @@
+{
+  "name": "Diamond Jubilee Fund (1966–2026)",
+  "description": "Transparent alumni fund tracker, batch-wise leaderboard, expense ledger, committee entry portal, and admin approvals for the Diamond Jubilee celebration (1966–2026).",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
